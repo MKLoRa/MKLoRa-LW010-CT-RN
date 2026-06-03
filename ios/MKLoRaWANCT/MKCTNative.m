@@ -1,6 +1,8 @@
 #import "MKCTNative.h"
 
 #import <CoreBluetooth/CoreBluetooth.h>
+#import <React/RCTBridge.h>
+#import "BlePlx.h"
 @import iOSDFULibrary;
 
 static NSString *const kDfuEventProgress = @"MKCTDfuProgress";
@@ -165,8 +167,14 @@ RCT_EXPORT_METHOD(cancelDFU)
   self.dfuController = [initiator startWithTarget:peripheral];
 }
 
+/// 对齐 MKADDFUModule：startWithTarget 使用应用侧已连接 peripheral（非独立 central 检索）
 - (CBPeripheral *)peripheralForDeviceId:(NSString *)deviceId
 {
+  CBPeripheral *fromBlePlx = [self connectedPeripheralFromBlePlx:deviceId];
+  if (fromBlePlx != nil) {
+    return fromBlePlx;
+  }
+
   NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:deviceId];
   if (uuid != nil) {
     NSArray<CBPeripheral *> *known = [self.centralManager retrievePeripheralsWithIdentifiers:@[uuid]];
@@ -184,7 +192,70 @@ RCT_EXPORT_METHOD(cancelDFU)
       return peripheral;
     }
   }
-  return connected.firstObject;
+  return nil;
+}
+
+- (CBPeripheral *)connectedPeripheralFromBlePlx:(NSString *)deviceId
+{
+  if (deviceId.length == 0 || self.bridge == nil) {
+    return nil;
+  }
+  BlePlx *blePlx = [self.bridge moduleForClass:[BlePlx class]];
+  if (blePlx == nil) {
+    return nil;
+  }
+  id bleManager = nil;
+  @try {
+    bleManager = [blePlx valueForKey:@"manager"];
+  } @catch (__unused NSException *exception) {
+    return nil;
+  }
+  if (bleManager == nil) {
+    return nil;
+  }
+
+  NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:deviceId];
+  if (uuid == nil) {
+    return nil;
+  }
+
+  NSDictionary *connected = nil;
+  @try {
+    connected = [bleManager valueForKey:@"connectedPeripherals"];
+  } @catch (__unused NSException *exception) {
+    return nil;
+  }
+  if (![connected isKindOfClass:[NSDictionary class]]) {
+    return nil;
+  }
+
+  id rxPeriph = connected[uuid];
+  if (rxPeriph == nil) {
+    NSString *target = deviceId.uppercaseString;
+    for (id key in connected) {
+      if (![key isKindOfClass:[NSUUID class]]) {
+        continue;
+      }
+      NSUUID *keyUuid = (NSUUID *)key;
+      if ([keyUuid.UUIDString.uppercaseString isEqualToString:target]) {
+        rxPeriph = connected[key];
+        break;
+      }
+    }
+  }
+  if (rxPeriph == nil) {
+    return nil;
+  }
+
+  SEL cbSel = NSSelectorFromString(@"cbPeripheral");
+  if (![rxPeriph respondsToSelector:cbSel]) {
+    return nil;
+  }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+  CBPeripheral *cb = [rxPeriph performSelector:cbSel];
+#pragma clang diagnostic pop
+  return [cb isKindOfClass:[CBPeripheral class]] ? cb : nil;
 }
 
 - (void)emitError:(NSString *)message
@@ -228,7 +299,13 @@ RCT_EXPORT_METHOD(cancelDFU)
    currentSpeedBytesPerSecond:(double)currentSpeedBytesPerSecond
      avgSpeedBytesPerSecond:(double)avgSpeedBytesPerSecond
 {
-  float currentProgress = totalParts > 0 ? (float)progress / (float)totalParts : 0.f;
+  // Nordic: progress 为当前 part 的 0–100%，part 从 1 开始
+  float currentProgress = 0.f;
+  if (totalParts > 0) {
+    currentProgress =
+      ((float)(part - 1) + (float)progress / 100.f) / (float)totalParts;
+  }
+  currentProgress = fminf(fmaxf(currentProgress, 0.f), 1.f);
   dispatch_async(dispatch_get_main_queue(), ^{
     if (self.hasListeners) {
       [self sendEventWithName:kDfuEventProgress body:@{@"progress": @(currentProgress)}];

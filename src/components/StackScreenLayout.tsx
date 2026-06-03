@@ -38,7 +38,13 @@ const StackScreenLayout: React.FC<Props> = ({
   children,
 }) => {
   const insets = useSafeAreaInsets();
-  const overlayText = saving ? 'Config...' : loadingText;
+  const showOverlay = Boolean(loading) || Boolean(saving);
+  const overlayText =
+    saving && loadingText !== 'Reading...'
+      ? loadingText
+      : saving
+        ? 'Config...'
+        : loadingText;
 
   return (
     <View style={[styles.root, {backgroundColor}]}>
@@ -49,7 +55,7 @@ const StackScreenLayout: React.FC<Props> = ({
       />
       <View style={[styles.headerWrap, {paddingTop: insets.top}]}>
         <View style={styles.navBar}>
-          <NavBackButton onPress={onBack} />
+          <NavBackButton onPress={onBack} disabled={showOverlay && saving} />
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
@@ -75,7 +81,7 @@ const StackScreenLayout: React.FC<Props> = ({
 
       <View style={styles.body}>
         {children}
-        <ScreenLoadingOverlay visible={!!loading} text={overlayText} />
+        <ScreenLoadingOverlay visible={showOverlay} text={overlayText} />
       </View>
     </View>
   );

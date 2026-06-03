@@ -3,11 +3,16 @@ import {Image, Pressable, StyleSheet} from 'react-native';
 
 interface Props {
   onPress: () => void;
+  disabled?: boolean;
 }
 
 /** 仅图标返回，无「Back」等文字（对齐 iOS navigation_back_button_white） */
-const NavBackButton: React.FC<Props> = ({onPress}) => (
-  <Pressable style={styles.hit} onPress={onPress} hitSlop={12}>
+const NavBackButton: React.FC<Props> = ({onPress, disabled}) => (
+  <Pressable
+    style={[styles.hit, disabled && styles.disabled]}
+    onPress={disabled ? undefined : onPress}
+    disabled={disabled}
+    hitSlop={12}>
     <Image
       source={require('../../assets/images/ct_goNextButton.png')}
       style={styles.icon}
@@ -23,6 +28,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  disabled: {opacity: 0.35},
   icon: {
     width: 22,
     height: 22,

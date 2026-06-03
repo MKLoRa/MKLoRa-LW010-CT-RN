@@ -39,6 +39,13 @@ npm run android
 |------|------|
 | 1. 框架 + 空页面 + SDK 骨架 | 当前 |
 | 2. 各页面 UI/业务逻辑 | 待做 |
-| 3. DFU / 数据库 / 滤波模块 | 待做 |
+| 3. DFU (iOS iOSDFULibrary + Android Nordic DFU) | 已实现 |
+| 3. 数据库 / 滤波模块 | 待做 |
+
+### OTA / DFU
+
+- **iOS**: 将 `.zip` 固件放入 App Documents（Files 应用），在 Device Info → OTA 中选择。
+- **Android**: Device Info → OTA → **Select firmware file** 用系统文件管理器选 `.zip`；升级前会自动断开 ble-plx 连接，避免 GATT 冲突。
+- 需真机调试；修改原生代码后请重新 `npm run ios` / `npm run android`。
 
 原有 `MKLoRaCTRN` 未修改，可并行参考。

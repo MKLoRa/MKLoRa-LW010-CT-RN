@@ -125,6 +125,7 @@ class MKCTCentralManager {
   private tabBarDisconnectListener: TabBarDisconnectListener | null = null;
   private disconnectTypeNotified = false;
   private suppressConnectStateAlert = false;
+  private suppressDisconnectAlertsForDfu = false;
 
   constructor() {
     this.manager.onStateChange(state => {
@@ -149,6 +150,17 @@ class MKCTCentralManager {
     this.suppressConnectStateAlert = true;
   }
 
+  prepareForDfuTeardown(): void {
+    this.suppressDisconnectAlertsForDfu = true;
+    this.suppressNextConnectStateAlert();
+  }
+
+  /** Android：Nordic DFU 启动前释放 ble-plx GATT，避免 GATT CONN TIMEOUT */
+  async disconnectForDfu(): Promise<void> {
+    this.prepareForDfuTeardown();
+    await this.disconnect();
+  }
+
   clearDisconnectTypeNotified(): void {
     this.disconnectTypeNotified = false;
   }
@@ -160,6 +172,11 @@ class MKCTCentralManager {
   }
 
   private notifyConnectStateChangedIfNeeded(): void {
+    if (this.suppressDisconnectAlertsForDfu) {
+      this.suppressDisconnectAlertsForDfu = false;
+      this.suppressConnectStateAlert = false;
+      return;
+    }
     if (this.suppressConnectStateAlert || this.disconnectTypeNotified) {
       this.suppressConnectStateAlert = false;
       return;
@@ -231,8 +248,13 @@ class MKCTCentralManager {
   }
 
   static sharedDealloc(): void {
-    MKCTCentralManager.instance?.disconnect();
+    const inst = MKCTCentralManager.instance;
+    if (!inst) {
+      return;
+    }
+    inst.prepareForDfuTeardown();
     MKCTCentralManager.instance = null;
+    void inst.disconnect();
   }
 
   centralStatus(): CentralManagerStatus {

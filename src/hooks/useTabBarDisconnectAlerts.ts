@@ -3,6 +3,7 @@ import {Alert} from 'react-native';
 import MKCTCentralManager, {
   type TabBarDisconnectListener,
 } from '../sdk/MKCTCentralManager';
+import MKCTConnectModel from '../sdk/MKCTConnectModel';
 import {resetToScan} from '../navigation/navigationRef';
 import {
   disconnectAlertForType,
@@ -32,6 +33,9 @@ export function useTabBarDisconnectAlerts() {
     const central = MKCTCentralManager.shared();
     const listener: TabBarDisconnectListener = {
       onDisconnectType: type => {
+        if (MKCTConnectModel.shared().isDfuInProgress()) {
+          return;
+        }
         disconnectTypeHandled.current = true;
         if (type === '02') {
           return;
@@ -40,6 +44,9 @@ export function useTabBarDisconnectAlerts() {
         showAlert(title, message);
       },
       onConnectStateChanged: () => {
+        if (MKCTConnectModel.shared().isDfuInProgress()) {
+          return;
+        }
         if (disconnectTypeHandled.current) {
           return;
         }
@@ -47,6 +54,9 @@ export function useTabBarDisconnectAlerts() {
         showAlert(title, message);
       },
       onCentralStateChanged: () => {
+        if (MKCTConnectModel.shared().isDfuInProgress()) {
+          return;
+        }
         if (disconnectTypeHandled.current) {
           return;
         }

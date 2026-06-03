@@ -1,7 +1,9 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Alert,
+  BackHandler,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -16,8 +18,10 @@ import StackScreenLayout from '../components/StackScreenLayout';
 import MKCTCentralManager from '../sdk/MKCTCentralManager';
 import MKCTConnectModel from '../sdk/MKCTConnectModel';
 import {
+  isAndroidFirmwarePickerAvailable,
   isNativeDfuAvailable,
   listDocumentFirmwareFiles,
+  pickFirmwareFileFromSystem,
   startNativeDFU,
 } from '../native/MKCTNative';
 import {showToast} from '../utils/toast';
@@ -25,6 +29,11 @@ import {useTabBackToScan} from '../hooks/useTabBackToScan';
 import {RootStackParamList} from '../types/navigation';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Update'>;
+
+/** 仅在 DFU 尚未开始（无 Uploading/Progress）时生效 */
+const DFU_START_TIMEOUT_MS = 60_000;
+/** Android：ble-plx 断开后等待 GATT 释放再交给 Nordic DFU */
+const ANDROID_DFU_DISCONNECT_DELAY_MS = 700;
 
 const UpdateScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
@@ -34,6 +43,15 @@ const UpdateScreen: React.FC = () => {
   const [statusText, setStatusText] = useState('');
   const [files, setFiles] = useState<string[]>([]);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const dfuStartedRef = useRef(false);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearDfuTimeout = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  }, []);
 
   const loadFiles = useCallback(async () => {
     try {
@@ -46,6 +64,7 @@ const UpdateScreen: React.FC = () => {
 
   useFocusEffect(
     useCallback(() => {
+      navigation.setOptions({gestureEnabled: !busy});
       let cancelled = false;
       (async () => {
         setLoading(true);
@@ -56,33 +75,71 @@ const UpdateScreen: React.FC = () => {
       })();
       return () => {
         cancelled = true;
+        if (!busy) {
+          navigation.setOptions({gestureEnabled: true});
+        }
       };
-    }, [loadFiles]),
+    }, [busy, loadFiles, navigation]),
   );
+
+  useEffect(() => {
+    if (!busy) {
+      return undefined;
+    }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [busy]);
 
   useEffect(
     () => () => {
+      clearDfuTimeout();
       cleanupRef.current?.();
       cleanupRef.current = null;
     },
-    [],
+    [clearDfuTimeout],
   );
 
-  const finishDfu = useCallback(
-    async (message: string, delayMs: number) => {
-      setStatusText(message);
-      await new Promise<void>(resolve => setTimeout(resolve, delayMs));
-      cleanupRef.current?.();
-      cleanupRef.current = null;
-      MKCTCentralManager.sharedDealloc();
-      setBusy(false);
-      setStatusText('');
-      await backToScan();
+  const cleanupAfterDfu = useCallback(async () => {
+    clearDfuTimeout();
+    cleanupRef.current?.();
+    cleanupRef.current = null;
+    dfuStartedRef.current = false;
+    MKCTCentralManager.sharedDealloc();
+    MKCTConnectModel.shared().setDfuInProgress(false);
+    setBusy(false);
+    setStatusText('');
+    await backToScan();
+  }, [backToScan, clearDfuTimeout]);
+
+  const showDfuResult = useCallback(
+    (title: string, message: string) => {
+      Alert.alert(title, message, [
+        {
+          text: 'OK',
+          onPress: () => {
+            void cleanupAfterDfu();
+          },
+        },
+      ]);
     },
-    [backToScan],
+    [cleanupAfterDfu],
   );
 
-  const onSelectFile = (fileName: string) => {
+  const failDfu = useCallback(
+    (message: string) => {
+      if (!dfuStartedRef.current) {
+        return;
+      }
+      dfuStartedRef.current = false;
+      clearDfuTimeout();
+      setStatusText('Opps!DFU Failed. Please try again!');
+      showToast(message);
+      showDfuResult('DFU Failed', message);
+    },
+    [clearDfuTimeout, showDfuResult],
+  );
+
+  const startDfuWithFile = async (fileName: string, filePath?: string) => {
     if (!fileName.trim()) {
       showToast('Firmware cannot be empty!');
       return;
@@ -90,7 +147,7 @@ const UpdateScreen: React.FC = () => {
     if (!isNativeDfuAvailable()) {
       Alert.alert(
         'DFU unavailable',
-        'Firmware update requires the iOS native DFU module. Build the app on a device with iOSDFULibrary installed.',
+        'Firmware update requires the native DFU module (iOSDFULibrary / Nordic Android DFU). Rebuild the app on a device.',
       );
       return;
     }
@@ -99,28 +156,89 @@ const UpdateScreen: React.FC = () => {
       showToast('The device is disconnected.');
       return;
     }
+    const deviceId = device.id;
 
     MKCTConnectModel.shared().setDfuInProgress(true);
+    dfuStartedRef.current = true;
     setBusy(true);
     setStatusText('Waiting...');
 
+    clearDfuTimeout();
+    timeoutRef.current = setTimeout(() => {
+      failDfu(
+        'DFU did not start or timed out. Check the firmware file and device connection.',
+      );
+    }, DFU_START_TIMEOUT_MS);
+
+    if (Platform.OS === 'android') {
+      setStatusText('Disconnecting...');
+      try {
+        await MKCTCentralManager.shared().disconnectForDfu();
+        await new Promise<void>(resolve =>
+          setTimeout(resolve, ANDROID_DFU_DISCONNECT_DELAY_MS),
+        );
+      } catch {
+        failDfu(
+          'Failed to release BLE connection before DFU. Try disconnecting and reconnecting.',
+        );
+        return;
+      }
+    }
+
     cleanupRef.current?.();
-    cleanupRef.current = startNativeDFU(device.id, fileName, {
+    const dfuTarget = filePath?.startsWith('/') ? filePath : fileName;
+    cleanupRef.current = startNativeDFU(deviceId, dfuTarget, {
       onUploading: () => {
-        MKCTCentralManager.sharedDealloc();
+        clearDfuTimeout();
+        if (Platform.OS === 'ios') {
+          MKCTCentralManager.sharedDealloc();
+        } else {
+          MKCTCentralManager.shared().prepareForDfuTeardown();
+        }
+        setStatusText('Uploading...');
       },
-      onProgress: () => {},
+      onProgress: progress => {
+        clearDfuTimeout();
+        const pct = Math.min(100, Math.round(progress * 100));
+        setStatusText(`Uploading... ${pct}%`);
+      },
       onSuccess: () => {
-        finishDfu('Update firmware successfully!', 3000);
+        if (!dfuStartedRef.current) {
+          return;
+        }
+        dfuStartedRef.current = false;
+        clearDfuTimeout();
+        setStatusText('Update firmware successfully!');
+        showDfuResult('Success', 'Update firmware successfully!');
       },
-      onError: () => {
-        finishDfu('Opps!DFU Failed. Please try again!', 1000);
+      onError: msg => {
+        failDfu(msg || 'DFU failed');
       },
     });
   };
 
+  const onSelectFile = (fileName: string) => {
+    void startDfuWithFile(fileName);
+  };
+
+  const onPickFromSystem = async () => {
+    if (busy) {
+      return;
+    }
+    try {
+      const picked = await pickFirmwareFileFromSystem();
+      if (!picked?.fileName) {
+        return;
+      }
+      void startDfuWithFile(picked.fileName, picked.filePath);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Failed to open file picker');
+    }
+  };
+
   const handleBack = () => {
     if (busy) {
+      showToast('Firmware update in progress. Please wait.');
       return;
     }
     navigation.goBack();
@@ -130,29 +248,56 @@ const UpdateScreen: React.FC = () => {
     <StackScreenLayout
       title="OTA"
       onBack={handleBack}
-      loading={loading}
+      loading={loading || busy}
       saving={busy}
-      loadingText={statusText || 'Reading...'}
+      loadingText={statusText || (busy ? 'Waiting...' : 'Reading...')}
 >
       <View style={styles.body}>
-        <FlatList
-          data={files}
-          keyExtractor={item => item}
-          renderItem={({item}) => (
+        {isAndroidFirmwarePickerAvailable() ? (
+          <>
             <Pressable
-              style={styles.row}
-              onPress={() => onSelectFile(item)}
+              style={[styles.pickRow, busy && styles.rowDisabled]}
+              onPress={() => void onPickFromSystem()}
               disabled={busy}>
-              <Text style={styles.fileName}>{item}</Text>
+              <Text style={styles.pickTitle}>Select firmware file</Text>
+              <Text style={styles.pickHint}>Open system file manager (.zip)</Text>
             </Pressable>
-          )}
-          ListEmptyComponent={
-            <Text style={styles.empty}>
-              Place firmware .zip files in the app Documents folder (e.g. via
-              Files app).
-            </Text>
-          }
-        />
+            {files.length > 0 ? (
+              <Text style={styles.sectionLabel}>Recent in app folder</Text>
+            ) : null}
+            <FlatList
+              data={files}
+              keyExtractor={item => item}
+              renderItem={({item}) => (
+                <Pressable
+                  style={[styles.row, busy && styles.rowDisabled]}
+                  onPress={() => onSelectFile(item)}
+                  disabled={busy}>
+                  <Text style={styles.fileName}>{item}</Text>
+                </Pressable>
+              )}
+            />
+          </>
+        ) : (
+          <FlatList
+            data={files}
+            keyExtractor={item => item}
+            renderItem={({item}) => (
+              <Pressable
+                style={[styles.row, busy && styles.rowDisabled]}
+                onPress={() => onSelectFile(item)}
+                disabled={busy}>
+                <Text style={styles.fileName}>{item}</Text>
+              </Pressable>
+            )}
+            ListEmptyComponent={
+              <Text style={styles.empty}>
+                Place firmware .zip files in the app Documents folder (e.g. via
+                Files app).
+              </Text>
+            }
+          />
+        )}
       </View>
     </StackScreenLayout>
   );
@@ -160,6 +305,22 @@ const UpdateScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   body: {flex: 1, backgroundColor: '#fff'},
+  pickRow: {
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#eee',
+    backgroundColor: '#f8fbff',
+  },
+  pickTitle: {fontSize: 16, color: '#2F84D0', fontWeight: '600'},
+  pickHint: {fontSize: 13, color: '#666', marginTop: 4},
+  sectionLabel: {
+    fontSize: 13,
+    color: '#999',
+    paddingHorizontal: 15,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
   row: {
     height: 44,
     paddingHorizontal: 15,
@@ -167,6 +328,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#eee',
   },
+  rowDisabled: {opacity: 0.5},
   fileName: {fontSize: 15, color: '#333'},
   empty: {
     textAlign: 'center',
