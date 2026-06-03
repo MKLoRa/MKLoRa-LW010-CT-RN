@@ -177,15 +177,23 @@ class MKCTCentralManager {
 
   private clearConnectionResources(): void {
     this.stopReceiveTimer();
+    const disconnectErr = new Error('Device disconnected');
+    const activeOp = this.currentOperation;
+    const queuedOps = this.operationQueue.splice(0);
+    if (activeOp) {
+      activeOp.failureBlock?.(disconnectErr);
+    }
+    for (const op of queuedOps) {
+      op.failureBlock?.(disconnectErr);
+    }
     this.opFinished = true;
-    this.opWaitReject?.(new Error('Device disconnected'));
+    this.opWaitReject?.(disconnectErr);
     this.opWaitResolve = null;
     this.opWaitReject = null;
     this.deviceDisconnectedSub?.remove();
     this.deviceDisconnectedSub = null;
     this.subscriptions.forEach(s => s.remove());
     this.subscriptions = [];
-    this.operationQueue = [];
     this.currentOperation = null;
     this.passwordResolve = null;
     this.connectedDevice = null;

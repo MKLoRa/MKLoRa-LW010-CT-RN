@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React from 'react';
 import {
   Image,
   Pressable,
@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import NavBackButton from './NavBackButton';
-import Loading from './Loading';
+import ScreenLoadingOverlay from './ScreenLoadingOverlay';
 import {NAVBAR_COLOR, NAVBAR_TINT} from '../theme/colors';
 
 interface Props {
@@ -39,15 +39,6 @@ const StackScreenLayout: React.FC<Props> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const overlayText = saving ? 'Config...' : loadingText;
-
-  useEffect(() => {
-    if (loading) {
-      Loading.show(overlayText);
-    } else {
-      Loading.hidden();
-    }
-    return () => Loading.hidden();
-  }, [loading, overlayText]);
 
   return (
     <View style={[styles.root, {backgroundColor}]}>
@@ -82,7 +73,10 @@ const StackScreenLayout: React.FC<Props> = ({
         </View>
       </View>
 
-      <View style={styles.body}>{children}</View>
+      <View style={styles.body}>
+        {children}
+        <ScreenLoadingOverlay visible={!!loading} text={overlayText} />
+      </View>
     </View>
   );
 };

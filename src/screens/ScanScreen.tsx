@@ -16,7 +16,7 @@ import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useDispatch} from 'react-redux';
-import Loading from '../components/Loading';
+import ScreenLoadingOverlay from '../components/ScreenLoadingOverlay';
 import {RootStackParamList} from '../types/navigation';
 import {ScanListItem} from '../types/scan';
 import ScanDeviceCell from '../components/ScanDeviceCell';
@@ -78,15 +78,6 @@ const ScanScreen: React.FC<Props> = ({navigation}) => {
 
   searchKeyRef.current = searchKey;
   searchRssiRef.current = searchRssi;
-
-  useEffect(() => {
-    if (connecting) {
-      Loading.show('Connecting...');
-    } else {
-      Loading.hidden();
-    }
-    return () => Loading.hidden();
-  }, [connecting]);
 
   const deviceCount = devices.length;
 
@@ -223,6 +214,7 @@ const ScanScreen: React.FC<Props> = ({navigation}) => {
 
   useFocusEffect(
     useCallback(() => {
+      setConnecting(false);
       const central = MKCTCentralManager.shared();
       central.delegate = {
         mk_ct_receiveDevice: upsertDevice,
@@ -326,6 +318,7 @@ const ScanScreen: React.FC<Props> = ({navigation}) => {
 
   return (
     <View style={styles.root}>
+      <ScreenLoadingOverlay visible={connecting} text="Connecting..." />
       <StatusBar
         barStyle="light-content"
         backgroundColor={NAVBAR_COLOR}

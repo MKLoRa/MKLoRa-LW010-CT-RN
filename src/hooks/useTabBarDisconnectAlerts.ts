@@ -3,7 +3,6 @@ import {Alert} from 'react-native';
 import MKCTCentralManager, {
   type TabBarDisconnectListener,
 } from '../sdk/MKCTCentralManager';
-import {CentralConnectStatus} from '../sdk/MKCTSDKDefines';
 import {resetToScan} from '../navigation/navigationRef';
 import {
   disconnectAlertForType,
@@ -33,10 +32,10 @@ export function useTabBarDisconnectAlerts() {
     const central = MKCTCentralManager.shared();
     const listener: TabBarDisconnectListener = {
       onDisconnectType: type => {
-        if (central.connectStatus !== CentralConnectStatus.Connected) {
+        disconnectTypeHandled.current = true;
+        if (type === '02') {
           return;
         }
-        disconnectTypeHandled.current = true;
         const {title, message} = disconnectAlertForType(type);
         showAlert(title, message);
       },

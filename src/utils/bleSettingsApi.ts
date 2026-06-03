@@ -1,3 +1,4 @@
+import MKCTCentralManager from '../sdk/MKCTCentralManager';
 import MKCTInterface from '../sdk/MKCTInterface';
 import MKCTInterfaceConfig from '../sdk/MKCTInterfaceConfig';
 import {
@@ -135,6 +136,7 @@ export async function configBlePassword(password: string): Promise<void> {
   if (!(await waitForBleReady())) {
     throw new Error('The current connection device is in disconnect');
   }
+  MKCTCentralManager.shared().suppressNextConnectStateAlert();
   await readStep('Config Password Error', () =>
     configPromise((s, f) =>
       MKCTInterfaceConfig.configPassword(password, s, f),

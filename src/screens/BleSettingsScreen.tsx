@@ -1,6 +1,7 @@
 import React, {useCallback, useState} from 'react';
 import {Alert, StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {resetToScan} from '../navigation/navigationRef';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import StackScreenLayout from '../components/StackScreenLayout';
 import KeyboardFormScrollView from '../components/KeyboardFormScrollView';
@@ -23,6 +24,7 @@ import {
   SAVE_VALIDATION_MSG_BLE_SETTINGS,
 } from '../utils/bleSettingsModel';
 import {showToast} from '../utils/toast';
+import {savePassword} from '../utils/scanPasswordStorage';
 import {RootStackParamList} from '../types/navigation';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -97,7 +99,12 @@ const BleSettingsScreen: React.FC = () => {
     setSettingPassword(true);
     try {
       await configBlePassword(password);
-      showToast('Success');
+      await savePassword(password);
+      Alert.alert(
+        'Change Password',
+        'Password changed successfully! Please reconnect the device.',
+        [{text: 'OK', onPress: () => void resetToScan()}],
+      );
     } catch (e) {
       showToast(apiErrorMessage(e));
     } finally {

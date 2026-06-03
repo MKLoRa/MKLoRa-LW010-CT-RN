@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React from 'react';
 import {
   Image,
   Pressable,
@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import NavBackButton from './NavBackButton';
-import Loading from './Loading';
+import ScreenLoadingOverlay from './ScreenLoadingOverlay';
 import {NAVBAR_COLOR, NAVBAR_TINT} from '../theme/colors';
 
 interface Props {
@@ -31,15 +31,6 @@ const TabScreenLayout: React.FC<Props> = ({
 }) => {
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    if (loading) {
-      Loading.show('Reading...');
-    } else {
-      Loading.hidden();
-    }
-    return () => Loading.hidden();
-  }, [loading]);
-
   return (
     <View style={[styles.root, {backgroundColor}]}>
       <StatusBar
@@ -47,10 +38,9 @@ const TabScreenLayout: React.FC<Props> = ({
         backgroundColor={NAVBAR_COLOR}
         translucent={false}
       />
-      {/* 状态栏 + 导航栏整块蓝色，对齐 iOS kTopBarHeight */}
       <View style={[styles.headerWrap, {paddingTop: insets.top}]}>
         <View style={styles.navBar}>
-        <NavBackButton onPress={onBack} />
+          <NavBackButton onPress={onBack} />
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
@@ -67,7 +57,10 @@ const TabScreenLayout: React.FC<Props> = ({
         </View>
       </View>
 
-      <View style={styles.body}>{children}</View>
+      <View style={styles.body}>
+        {children}
+        <ScreenLoadingOverlay visible={!!loading} text="Reading..." />
+      </View>
     </View>
   );
 };
