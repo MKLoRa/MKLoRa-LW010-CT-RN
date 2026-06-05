@@ -1,14 +1,58 @@
 import React from 'react';
-import {Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {ScanListItem} from '../types/scan';
 import {NAVBAR_COLOR} from '../theme/colors';
+
+/** 对齐 MKCTScanController heightForRowAtIndexPath = 90 */
+export const SCAN_CELL_HEIGHT = 90;
+
+const OFFSET_X = 15;
+const RSSI_LEFT = 20;
+const RSSI_TOP = 10;
+const RSSI_ICON_W = 20;
+const RSSI_ICON_H = 14;
+const RSSI_LABEL_W = 40;
+const CONNECT_W = 80;
+const CONNECT_H = 30;
+const TITLE_LEFT = RSSI_LEFT + RSSI_ICON_W + 15;
+const BATTERY_LEFT = 20;
+const BATTERY_ICON_W = 22;
+const BATTERY_ICON_H = 12;
+const TX_LEFT = BATTERY_LEFT + BATTERY_ICON_W + 5;
+const TX_W = 120;
+const VOLTAGE_W = 60;
+const NAME_LINE_H = 18;
+const MAC_LINE_H = 14;
+const METRICS_LINE_H = 12;
+const TIME_LINE_H = 10;
+const LIST_MARGIN_H = 10;
+
+const RSSI_CENTER_Y = RSSI_TOP + RSSI_ICON_H / 2;
+const DEVICE_NAME_TOP = RSSI_CENTER_Y - NAME_LINE_H / 2;
+const MAC_TOP = DEVICE_NAME_TOP + NAME_LINE_H + 3;
+const BATTERY_TOP = MAC_TOP + MAC_LINE_H + 15;
+const METRICS_CENTER_Y = BATTERY_TOP + BATTERY_ICON_H + 2;
+const METRICS_TEXT_TOP = METRICS_CENTER_Y - METRICS_LINE_H / 2;
+const BATTERY_TEXT_TOP = METRICS_CENTER_Y;
+const RSSI_LABEL_TOP = RSSI_TOP + RSSI_ICON_H + 5;
+const RSSI_LABEL_LEFT = RSSI_LEFT + RSSI_ICON_W / 2 - RSSI_LABEL_W / 2;
+const BATTERY_TEXT_LEFT = BATTERY_LEFT + BATTERY_ICON_W / 2 - 25;
+const VOLTAGE_LEFT = TX_LEFT + TX_W + 5;
+const TIME_TOP = METRICS_CENTER_Y - TIME_LINE_H / 2;
 
 interface Props {
   item: ScanListItem;
   onConnect: () => void;
 }
 
-/** 对齐 iOS：voltage 为整数 mV，显示为 %.3f V */
 function formatVoltage(voltage: string): string {
   const n = parseInt(voltage, 10);
   if (Number.isNaN(n)) {
@@ -18,165 +62,177 @@ function formatVoltage(voltage: string): string {
 }
 
 const ScanDeviceCell: React.FC<Props> = ({item, onConnect}) => {
+  const {width: windowWidth} = useWindowDimensions();
+  const cellWidth = windowWidth - LIST_MARGIN_H * 2;
+  const connectLeft = cellWidth - OFFSET_X - CONNECT_W;
+  const timeLeft = connectLeft;
+
   const displayName = item.deviceName?.trim() ? item.deviceName : 'N/A';
   const mac = item.macAddress?.trim() ? item.macAddress : 'N/A';
+  const showConnect = item.connectable !== false;
+  const titleRight = OFFSET_X + CONNECT_W + 8;
 
   return (
     <View style={styles.cell}>
-      {item.connectable !== false && (
+      {showConnect ? (
         <Pressable style={styles.connectBtn} onPress={onConnect}>
           <Text style={styles.connectText}>CONNECT</Text>
         </Pressable>
-      )}
+      ) : null}
 
-      <View style={styles.topRow}>
-        <View style={styles.rssiCol}>
-          <Image
-            source={require('../../assets/images/ct_scan_rssiIcon.png')}
-            style={styles.rssiIcon}
-          />
-          <Text style={styles.rssiText}>{item.rssi}dBm</Text>
-        </View>
-        <View style={styles.titleCol}>
-          <Text style={styles.deviceName} numberOfLines={1}>
-            {displayName}
-          </Text>
-          <Text style={styles.macLabel} numberOfLines={1}>
-            {`MAC: ${mac}`}
-          </Text>
-        </View>
-      </View>
+      <Image
+        source={require('../../assets/images/ct_scan_rssiIcon.png')}
+        style={styles.rssiIcon}
+      />
+      <Text style={styles.rssiText}>{item.rssi}dBm</Text>
 
-      <View style={styles.bottomRow}>
-        <View style={styles.batteryCol}>
-          <Image
-            source={require('../../assets/images/ct_scan_batteryIcon.png')}
-            style={styles.batteryIcon}
-          />
-          <Text style={styles.batteryText}>{item.batteryPercent}%</Text>
-        </View>
-        <Text style={styles.txPower} numberOfLines={1}>
-          {`Tx Power:  ${item.txPower}dBm`}
-        </Text>
-        <Text style={styles.voltageText} numberOfLines={1}>
-          {formatVoltage(item.voltage)}
-        </Text>
-        <Text style={styles.timeText} numberOfLines={1}>
-          {item.scanTime}
-        </Text>
-      </View>
+      <Text
+        style={[styles.deviceName, {right: titleRight}]}
+        numberOfLines={1}>
+        {displayName}
+      </Text>
+      <Text
+        style={[
+          styles.macLabel,
+          {right: showConnect ? OFFSET_X + CONNECT_W + 5 : OFFSET_X},
+        ]}
+        numberOfLines={1}>
+        {`MAC: ${mac}`}
+      </Text>
+
+      <Image
+        source={require('../../assets/images/ct_scan_batteryIcon.png')}
+        style={styles.batteryIcon}
+      />
+      <Text style={styles.batteryText}>{item.batteryPercent}%</Text>
+
+      <Text style={styles.txPower} numberOfLines={1}>
+        {`Tx Power:  ${item.txPower}dBm`}
+      </Text>
+      <Text style={styles.voltageText} numberOfLines={1}>
+        {formatVoltage(item.voltage)}
+      </Text>
+      <Text
+        style={[
+          styles.timeText,
+          showConnect
+            ? {left: timeLeft, right: OFFSET_X}
+            : {left: TITLE_LEFT, right: OFFSET_X},
+        ]}
+        numberOfLines={1}>
+        {item.scanTime}
+      </Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   cell: {
-    height: 90,
+    height: SCAN_CELL_HEIGHT,
     backgroundColor: '#fff',
     position: 'relative',
+    overflow: 'hidden',
   },
   connectBtn: {
     position: 'absolute',
-    right: 15,
+    right: OFFSET_X,
     top: 5,
-    width: 80,
-    height: 30,
+    width: CONNECT_W,
+    height: CONNECT_H,
     borderRadius: 10,
     backgroundColor: NAVBAR_COLOR,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
     zIndex: 2,
   },
   connectText: {
+    width: CONNECT_W,
+    height: CONNECT_H,
+    lineHeight: CONNECT_H,
     color: '#fff',
     fontSize: 15,
     fontWeight: '500',
     textAlign: 'center',
-    lineHeight: 30,
     ...(Platform.OS === 'android'
       ? {includeFontPadding: false, textAlignVertical: 'center' as const}
       : {}),
   },
-  topRow: {
-    flexDirection: 'row',
-    paddingTop: 10,
-    paddingRight: 103,
-  },
-  rssiCol: {
-    width: 40,
-    marginLeft: 20,
-    alignItems: 'center',
-  },
   rssiIcon: {
-    width: 20,
-    height: 14,
+    position: 'absolute',
+    left: RSSI_LEFT,
+    top: RSSI_TOP,
+    width: RSSI_ICON_W,
+    height: RSSI_ICON_H,
   },
   rssiText: {
-    marginTop: 5,
-    width: 40,
+    position: 'absolute',
+    left: RSSI_LABEL_LEFT,
+    top: RSSI_LABEL_TOP,
+    width: RSSI_LABEL_W,
     fontSize: 10,
     color: '#666',
     textAlign: 'center',
-  },
-  titleCol: {
-    flex: 1,
-    marginLeft: 15,
-    paddingTop: 8,
-    marginRight: 8,
   },
   deviceName: {
+    position: 'absolute',
+    left: TITLE_LEFT,
+    top: DEVICE_NAME_TOP,
     fontSize: 15,
     color: '#333',
+    lineHeight: NAME_LINE_H,
   },
   macLabel: {
-    marginTop: 3,
+    position: 'absolute',
+    left: TITLE_LEFT,
+    top: MAC_TOP,
     fontSize: 12,
     color: '#666',
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingLeft: 20,
-    paddingRight: 15,
-    marginTop: 15,
-    paddingBottom: 8,
-  },
-  batteryCol: {
-    width: 50,
-    alignItems: 'center',
+    lineHeight: MAC_LINE_H,
   },
   batteryIcon: {
-    width: 22,
-    height: 12,
+    position: 'absolute',
+    left: BATTERY_LEFT,
+    top: BATTERY_TOP,
+    width: BATTERY_ICON_W,
+    height: BATTERY_ICON_H,
   },
   batteryText: {
-    marginTop: 2,
+    position: 'absolute',
+    left: BATTERY_TEXT_LEFT,
+    top: BATTERY_TEXT_TOP,
     width: 50,
     fontSize: 10,
     color: '#666',
     textAlign: 'center',
+    lineHeight: TIME_LINE_H,
   },
   txPower: {
-    marginLeft: 5,
-    width: 120,
+    position: 'absolute',
+    left: TX_LEFT,
+    top: METRICS_TEXT_TOP,
+    width: TX_W,
     fontSize: 12,
     color: '#333',
-    marginBottom: 2,
+    lineHeight: METRICS_LINE_H,
   },
   voltageText: {
-    marginLeft: 5,
-    width: 60,
+    position: 'absolute',
+    left: VOLTAGE_LEFT,
+    top: METRICS_TEXT_TOP,
+    width: VOLTAGE_W,
     fontSize: 12,
     color: '#333',
-    marginBottom: 2,
+    lineHeight: METRICS_LINE_H,
   },
   timeText: {
-    flex: 1,
+    position: 'absolute',
+    top: TIME_TOP,
     fontSize: 10,
     color: '#333',
+    lineHeight: TIME_LINE_H,
     textAlign: 'left',
-    marginLeft: 8,
-    marginBottom: 2,
   },
 });
 

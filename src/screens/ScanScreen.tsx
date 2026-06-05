@@ -19,7 +19,7 @@ import {useDispatch} from 'react-redux';
 import ScreenLoadingOverlay from '../components/ScreenLoadingOverlay';
 import {RootStackParamList} from '../types/navigation';
 import {ScanListItem} from '../types/scan';
-import ScanDeviceCell from '../components/ScanDeviceCell';
+import ScanDeviceCell, {SCAN_CELL_HEIGHT} from '../components/ScanDeviceCell';
 import PasswordModal from '../components/PasswordModal';
 import SearchButton from '../components/SearchButton';
 import SearchConditionsModal from '../components/SearchConditionsModal';
@@ -28,6 +28,8 @@ import MKCTConnectModel from '../sdk/MKCTConnectModel';
 import {ScannedDeviceModel} from '../sdk/MKCTSDKDefines';
 import {setConnectedDevice, setScanning} from '../store/deviceSlice';
 import {NAVBAR_COLOR, NAVBAR_TINT} from '../theme/colors';
+
+const SCAN_ROW_HEIGHT = SCAN_CELL_HEIGHT + StyleSheet.hairlineWidth;
 import {showToast} from '../utils/toast';
 import {
   loadSavedPassword,
@@ -362,6 +364,11 @@ const ScanScreen: React.FC<Props> = ({navigation}) => {
         renderItem={({item}) => (
           <ScanDeviceCell item={item} onConnect={() => onConnectPress(item)} />
         )}
+        getItemLayout={(_, index) => ({
+          length: SCAN_ROW_HEIGHT,
+          offset: SCAN_ROW_HEIGHT * index,
+          index,
+        })}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
           <Text style={styles.empty}>

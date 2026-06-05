@@ -2204,7 +2204,7 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   AsyncStorage: dba9d05b9aa34413760ea5a74f63a7e7f9fddf73
   FBLazyVector: 24e62c765683b8d89006a88a2c8f5cf019f0074d
-  hermes-engine: 2718c7ef6939197c036503321a06a2c229ddc89d
+  hermes-engine: dd275e0427592d4d1184af2ad5ed7e0e33546203
   iOSDFULibrary: ae1bcb1cb921e6e3ff551755f6fdff1b77e07e15
   MultiplatformBleAdapter: b1fddd0d499b96b607e00f0faa8e60648343dc1d
   RCTDeprecation: a4c521821fab57cbb125b36effe84d897d0dfa12
@@ -2215,7 +2215,7 @@ SPEC CHECKSUMS:
   React: e2dc35338068bbd299c66f043ae0d7f25de8499e
   React-callinvoker: 28b25d21b124c26cebaea713ba7d801b9351dc48
   React-Core: f90d375d3bab515ad00df30605ce1bf02e6db12f
-  React-Core-prebuilt: 36fbb7d1d385d896cdadb7ea48618494e9f0986e
+  React-Core-prebuilt: a2a7b5f21b43b90342aca964fee18f05bddf8e03
   React-CoreModules: da4f80202ef954bdfb926ca4c9ac5f685900aa5c
   React-cxxreact: 1d1d2a28a5f10e4e2e7cf2bfd54dc9c92c68c672
   React-debug: 92944dc4d89f56d640e75498266cbde557a48189
@@ -2279,7 +2279,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: a54c0c9b976766e1b6d5e2bb4d1ad0d15913e9e1
   ReactCodegen: 9af5798e943781fd2318dab7b60f25337388047c
   ReactCommon: 3ec2a55999d296af90c24beb66c8a77dc660d3ef
-  ReactNativeDependencies: 3eb429eb65e27cd8aca70c480f3ab49917a2f9cb
+  ReactNativeDependencies: c41eb5c720317906080d18511a132fade89f50ed
   RNScreens: 032083414633a4d94cbcf08f8ab5019d72d1ba36
   Yoga: 77dfa8673de2874e1855002ae59c68b8be9b007b
   ZIPFoundation: b1f0de4eed33e74a676f76e12559ab6b75990197
